@@ -1,0 +1,15 @@
+# .htaccess: URL bersih
+# /lab10_php_oop/barang/index  ->  index.php/barang/index  (dibaca router lewat PATH_INFO)
+# Memerlukan mod_rewrite aktif dan AllowOverride All (bawaan XAMPP).
+# RewriteBase harus sama dengan nama folder project di htdocs.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /lab10_php_oop/
+
+    # File dan folder fisik (css, gambar, dll.) dilayani langsung
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Selain itu, teruskan ke front controller
+    RewriteRule ^(.*)$ index.php/$1 [QSA,L]
+</IfModule>
