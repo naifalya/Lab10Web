@@ -139,6 +139,27 @@ class Database
         return $this->execute("DELETE FROM artikel WHERE id = ?", "i", [$id]) > 0;
     }
 
+    /* ---------- Autentikasi (Praktikum 11) ---------- */
+
+    public function findUserByEmail(string $email): ?array
+    {
+        return $this->first(
+            "SELECT id, nama, email, password_hash, role FROM users WHERE email = ? LIMIT 1",
+            "s",
+            [$email]
+        );
+    }
+
+    public function registerUser(string $nama, string $email, string $passwordHash): bool
+    {
+        // Role selalu 'user'. Admin hanya bisa diatur lewat phpMyAdmin.
+        return $this->execute(
+            "INSERT INTO users (nama, email, password_hash, role) VALUES (?, ?, ?, 'user')",
+            "sss",
+            [$nama, $email, $passwordHash]
+        ) > 0;
+    }
+
     public function close(): void
     {
         $this->conn->close();

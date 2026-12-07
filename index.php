@@ -1,13 +1,11 @@
 <?php
-// index.php: Front Controller dan Router.
-// Semua request masuk lewat file ini (lihat .htaccess).
-// ob_start() menahan output supaya header() untuk redirect di modul tetap bisa dipakai
-// walaupun template/header.php sudah dimuat lebih dulu.
+
 ob_start();
 session_start();
 
 require_once __DIR__ . '/class/Database.php';
 require_once __DIR__ . '/class/Form.php';
+require_once __DIR__ . '/class/Auth.php';
 require_once __DIR__ . '/helpers/functions.php';
 
 // Satu objek Database dipakai bersama oleh semua modul.
@@ -18,7 +16,6 @@ try {
     exit('Terjadi kesalahan pada koneksi database.');
 }
 
-// Whitelist route: hanya route di daftar ini yang boleh dimuat.
 $routes = [
     'artikel/index'  => ['file' => __DIR__ . '/module/artikel/index.php',  'title' => 'Daftar Artikel'],
     'artikel/tambah' => ['file' => __DIR__ . '/module/artikel/tambah.php', 'title' => 'Tambah Artikel'],
@@ -34,9 +31,27 @@ $routes = [
     'user/index'    => ['file' => __DIR__ . '/module/user/index.php',    'title' => 'Data User'],
     'user/tambah'   => ['file' => __DIR__ . '/module/user/tambah.php',   'title' => 'Tambah User'],
     'user/hapus'    => ['file' => __DIR__ . '/module/user/hapus.php',    'title' => 'Hapus User'],
+    // Praktikum 11
+    'auth/register'   => ['file' => __DIR__ . '/module/auth/register.php',   'title' => 'Registrasi'],
+    'auth/login'      => ['file' => __DIR__ . '/module/auth/login.php',      'title' => 'Login'],
+    'auth/logout'     => ['file' => __DIR__ . '/module/auth/logout.php',     'title' => 'Logout'],
+    'dashboard/index' => ['file' => __DIR__ . '/module/dashboard/index.php', 'title' => 'Dashboard'],
+    'profil/index'    => ['file' => __DIR__ . '/module/profil/index.php',    'title' => 'Profil'],
+    'admin/kelola'    => ['file' => __DIR__ . '/module/admin/kelola.php',    'title' => 'Kelola (Admin)'],
 ];
 
-// Path dibaca dari PATH_INFO (hasil rewrite). Bawaan: artikel/index (sama seperti modul).
+$protectedRoutes = [
+    'dashboard/index', 'profil/index',
+    'artikel/tambah', 'artikel/ubah', 'artikel/hapus',
+    'barang/tambah', 'barang/ubah', 'barang/hapus',
+    'kategori/tambah', 'kategori/ubah',
+];
+
+$adminRoutes = [
+    'admin/kelola',
+    'user/index', 'user/tambah', 'user/hapus',
+];
+
 $path     = $_SERVER['PATH_INFO'] ?? '/artikel/index';
 $segments = array_values(array_filter(explode('/', trim($path, '/')), 'strlen'));
 $module   = $segments[0] ?? 'artikel';
@@ -47,6 +62,12 @@ if (count($segments) <= 2 && array_key_exists($routeKey, $routes)) {
     $current = $routeKey;
     $title   = $routes[$routeKey]['title'];
     $content = $routes[$routeKey]['file'];
+
+    if (in_array($routeKey, $adminRoutes, true)) {
+        Auth::requireRole('admin');
+    } elseif (in_array($routeKey, $protectedRoutes, true)) {
+        Auth::requireLogin();
+    }
 } else {
     http_response_code(404);
     $current = '404';
