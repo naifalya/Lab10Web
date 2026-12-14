@@ -58,3 +58,12 @@ nav.sidebar { flex-direction: column; width: 170px; border-bottom: 0; border-rig
 .pilihan { margin-right: 10px; }
 .pesan-error { color: #b71c1c; font-size: 13px; margin-top: 3px; }
 input[type="password"], input[type="date"], input[type="number"], input[type="email"] { padding: 5px; min-width: 240px; }
+
+/* Praktikum 12: tampilan demo API */
+.artikel-item { border: 1px solid #ddd; border-radius: 4px; padding: 10px 14px; margin-bottom: 10px; }
+.artikel-item h3 { margin: 0 0 4px; }
+.artikel-item p { margin: 4px 0; }
+.artikel-meta { color: #607d8b; font-size: 13px; }
+#form-artikel button { margin-right: 6px; }
+#form-artikel button[type="button"], .artikel-item button { cursor: pointer; padding: 2px 10px; }
+#pesan-api:empty { display: none; }

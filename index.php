@@ -21,6 +21,8 @@ $routes = [
     'artikel/tambah' => ['file' => __DIR__ . '/module/artikel/tambah.php', 'title' => 'Tambah Artikel'],
     'artikel/ubah'   => ['file' => __DIR__ . '/module/artikel/ubah.php',   'title' => 'Ubah Artikel'],
     'artikel/hapus'  => ['file' => __DIR__ . '/module/artikel/hapus.php',  'title' => 'Hapus Artikel'],
+    // Praktikum 12
+    'artikel/api-demo' => ['file' => __DIR__ . '/module/artikel/api-demo.php', 'title' => 'Demo API Artikel'],
     'barang/index'  => ['file' => __DIR__ . '/module/barang/index.php',  'title' => 'Data Barang'],
     'barang/tambah' => ['file' => __DIR__ . '/module/barang/tambah.php', 'title' => 'Tambah Barang'],
     'barang/ubah'   => ['file' => __DIR__ . '/module/barang/ubah.php',   'title' => 'Ubah Barang'],
