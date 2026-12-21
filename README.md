@@ -1,5 +1,10 @@
 # Praktikum 13: Testing, Debugging, Performa, dan Usability
 
+**Nama:** Naifah Alya Kamilah  
+**NIM:** 312510193  
+**Kelas:** I251B  
+**Mata Kuliah:** Pemrograman Web
+
 Aplikasi Lab10Web (PHP OOP modular): autentikasi, CRUD artikel/barang/kategori, dan REST API.
 
 ## Perubahan
@@ -9,20 +14,27 @@ Aplikasi Lab10Web (PHP OOP modular): autentikasi, CRUD artikel/barang/kategori, 
 - Tamu hanya melihat artikel terbit, dan tombol aksi disembunyikan sesuai hak akses.
 - Detail error hanya ditulis ke log. Halaman login/registrasi dialihkan jika sudah login.
 
+## Cara Menjalankan
+
+1. Letakkan folder di `C:\xampp\htdocs\lab10_php_oop`, lalu jalankan Apache dan MySQL di XAMPP.
+2. Di phpMyAdmin, jalankan `sql/setup.sql`, lalu `sql/praktikum11.sql`.
+3. Sesuaikan `config.php` bila perlu (bawaan: `localhost`, user `root`, password kosong).
+4. Buka `http://localhost/lab10_php_oop/`.
+
 ## Lingkungan pengujian
 Windows, XAMPP (Apache 2.4.58, PHP 8.2.12, MariaDB), database `latihan_oop`, Chrome (Chromium 159) Incognito, localhost. Data uji: 500 artikel dummy.
 
 ## Temuan dan debugging
-| No | Temuan | Penyebab | Prioritas | Perbaikan | Uji ulang |
-|---|---|---|---|---|---|
-| 1 | Daftar artikel fatal error | Kolom `kategori` belum ada | Tinggi | `ALTER TABLE artikel` | PASS |
-| 2 | File latihan terbuka tanpa login | Di luar router, tanpa pemeriksaan sesi | Tinggi | Blokir di `.htaccess` | PASS (403) |
-| 3 | User biasa bisa menghapus artikel | Route hapus hanya memeriksa login | Tinggi | Hapus hanya admin | PASS |
-| 4 | Detail error dan path server tampil | Exception tidak ditangani | Sedang | `display_errors` mati, pesan umum | PASS |
-| 5 | Tombol aksi tampil untuk tamu | Tampilan tidak memeriksa hak akses | Sedang | Sembunyikan sesuai role | PASS |
-| 6 | Daftar artikel 495 kB | Semua data dimuat sekaligus | Sedang | Pagination AJAX | PASS |
-| 7 | Halaman login terbuka saat sudah login | Tidak ada pengalihan | Rendah | Dialihkan ke dashboard | PASS ([foto](screenshots/p13/temuan7.png)) |
-| 8 | Tampilan dinilai membosankan | Desain sederhana | Rendah | Perkaya warna, jarak, dan hierarki visual | Belum diterapkan |
+| No | Temuan | Dampak bagi pengguna | Penyebab | Prioritas | Perbaikan | Uji ulang |
+|---|---|---|---|---|---|---|
+| 1 | Daftar artikel fatal error | Daftar artikel tidak bisa dibuka | Kolom `kategori` belum ada | Tinggi | `ALTER TABLE artikel` | PASS |
+| 2 | File latihan terbuka tanpa login | Orang tanpa login bisa menjalankan file database | Di luar router, tanpa pemeriksaan sesi | Tinggi | Blokir di `.htaccess` | PASS (403) |
+| 3 | User biasa bisa menghapus artikel | Data bisa hilang oleh yang tidak berhak | Route hapus hanya memeriksa login | Tinggi | Hapus hanya admin | PASS |
+| 4 | Detail error dan path server tampil | Struktur internal aplikasi terlihat | Exception tidak ditangani | Sedang | `display_errors` mati, pesan umum | PASS |
+| 5 | Tombol aksi tampil untuk tamu | Tamu bingung melihat tombol yang tidak bisa dipakai | Tampilan tidak memeriksa hak akses | Sedang | Sembunyikan sesuai role | PASS |
+| 6 | Daftar artikel 495 kB | Halaman memuat data lebih banyak dari kebutuhan | Semua data dimuat sekaligus | Sedang | Pagination AJAX | PASS |
+| 7 | Halaman login terbuka saat sudah login | Pengguna bingung melihat form login lagi | Tidak ada pengalihan | Rendah | Dialihkan ke dashboard | PASS ([foto](screenshots/p13/temuan7.png)) |
+| 8 | Tampilan dinilai membosankan | Kenyamanan memakai aplikasi berkurang | Desain sederhana | Rendah | Perkaya warna, jarak, dan hierarki visual | Belum diterapkan |
 
 ## Test case
 | ID | Skenario | Hasil yang diharapkan | Hasil aktual | Status | Bukti |
@@ -50,6 +62,12 @@ Windows, XAMPP (Apache 2.4.58, PHP 8.2.12, MariaDB), database `latihan_oop`, Chr
 | AJ-11 | Judul berisi tag HTML | Tampil sebagai teks | Tampil sebagai teks | PASS | [foto](screenshots/p13/AJ-11_html_sebagai_teks.png) |
 
 AJ-01 sampai AJ-11 diuji di XAMPP. AJ-08 disimulasikan dengan mode Offline di DevTools. Kondisi sebelum untuk AJ-03, AJ-06, dan AJ-07 ada di lampiran.
+
+## Cara kerja pagination dan pencarian
+
+- **LIMIT/OFFSET:** server mengambil 10 artikel per halaman dengan OFFSET = (halaman - 1) x 10. Jumlah halaman dihitung dari `COUNT(*)`.
+- **Fetch API:** `artikel-list.js` mengirim `q` dan `page` ke `api/artikel-list.php`, lalu memperbarui tabel dari respons JSON tanpa reload.
+- **Debounce:** request dikirim 350 ms setelah pengguna berhenti mengetik, dan pencarian selalu mulai dari halaman 1.
 
 ## Performa
 | Daftar artikel | Sebelum | Sesudah |
