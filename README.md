@@ -1,6 +1,18 @@
 # Praktikum 12: Integrasi API dan Web Dinamis
 
+**Nama:** Naifah Alya Kamilah  
+**NIM:** 312510193  
+**Kelas:** I251B  
+**Mata Kuliah:** Pemrograman Web
+
 Praktikum 12 melanjutkan project yang sama (Praktikum 10 dan 11) tanpa membuat aplikasi baru. Ditambahkan **REST API** untuk resource artikel yang mengirim JSON, dan halaman yang mengambil serta mengirim data memakai **Fetch API (AJAX)** sehingga halaman tidak perlu dimuat ulang. Seluruh class, modul CRUD, template, routing, dan autentikasi lama dipertahankan.
+
+## Cara Menjalankan
+
+1. Letakkan folder di `C:\xampp\htdocs\lab10_php_oop`, lalu jalankan Apache dan MySQL di XAMPP.
+2. Di phpMyAdmin, jalankan `sql/setup.sql`, lalu `sql/praktikum11.sql`.
+3. Sesuaikan `config.php` bila perlu (bawaan: `localhost`, user `root`, password kosong).
+4. Buka `http://localhost/lab10_php_oop/`.
 
 ## 1. Gambaran Alur
 
