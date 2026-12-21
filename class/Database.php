@@ -130,6 +130,29 @@ class Database
         return $this->execute("DELETE FROM artikel WHERE id = ?", "i", [$id]) > 0;
     }
 
+    //Pagination dan pencarian (Praktikum 13)
+
+    // % dan _ di kata kunci dianggap huruf biasa, bukan wildcard LIKE.
+    private function polaCari(string $kata): string
+    {
+        return '%' . addcslashes($kata, '%_\\') . '%';
+    }
+
+    public function countArtikel(string $kata, bool $hanyaTerbit): int
+    {
+        $sql = "SELECT COUNT(*) AS total FROM artikel WHERE judul LIKE ?"
+             . ($hanyaTerbit ? " AND status = 'terbit'" : "");
+        return (int) $this->first($sql, "s", [$this->polaCari($kata)])['total'];
+    }
+
+    public function getArtikelPage(string $kata, bool $hanyaTerbit, int $limit, int $offset): array
+    {
+        $sql = "SELECT id, judul, kategori, status, tag, created_at FROM artikel WHERE judul LIKE ?"
+             . ($hanyaTerbit ? " AND status = 'terbit'" : "")
+             . " ORDER BY id DESC LIMIT ? OFFSET ?";
+        return $this->get($sql, "sii", [$this->polaCari($kata), $limit, $offset]);
+    }
+
     //Autentikasi (Praktikum 11) 
 
     public function findUserByEmail(string $email): ?array

@@ -45,7 +45,9 @@
     <h3>Data dari API</h3>
     <div id="daftar-artikel" aria-live="polite"
          data-api="<?= e(url('api/artikel.php')) ?>"
-         data-csrf="<?= e(csrf_token()) ?>">
+         data-csrf="<?= e(csrf_token()) ?>"
+         data-ubah="<?= Auth::check() ? 1 : 0 ?>"
+         data-hapus="<?= Auth::isAdmin() ? 1 : 0 ?>">
         Data akan dimuat...
     </div>
 </section>

@@ -450,3 +450,121 @@ Jawaban lengkap tersedia pada file `Jawaban_Praktikum_12_Integrasi_API_dan_Web_D
 ## Kesimpulan
 
 Praktikum 12 mengubah aplikasi modular menjadi aplikasi dinamis: data artikel kini dapat dibaca dan diubah lewat REST API berformat JSON, dan halaman memperbaruinya dengan Fetch tanpa reload. Endpoint memakai kembali class `Database`, validasi, session, dan token CSRF dari praktikum sebelumnya, sehingga tidak ada logika yang ditulis ganda. Status HTTP yang tepat, pesan error yang aman, serta pemisahan antara jalur halaman (router) dan jalur API membuat setiap lapisan memiliki tanggung jawab yang jelas.
+
+
+---
+
+# Praktikum 13: Testing, Debugging, Performa, dan Usability
+
+## Perubahan
+- Daftar artikel memakai pagination (10 data) dan pencarian judul AJAX dengan debounce (`api/artikel-list.php`, `assets/js/artikel-list.js`).
+- File latihan (`latihan_db.php`, `tambah_user.php`, `test_koneksi.php`) dan folder internal diblokir lewat `.htaccess` (403).
+- Hapus artikel dan barang hanya untuk admin, termasuk `DELETE` pada `api/artikel.php`. Ini memperbarui aturan akses di bagian sebelumnya.
+- Tamu hanya melihat artikel terbit, dan tombol aksi disembunyikan sesuai hak akses.
+- Detail error hanya ditulis ke log. Halaman login/registrasi dialihkan jika sudah login.
+
+## Lingkungan pengujian
+Windows (versi: diisi), XAMPP: Apache 2.4.58, PHP 8.2.12, MariaDB (versi: diisi), database `latihan_oop`, Chrome/Chromium 159, localhost. Data uji: 500 artikel dummy.
+
+## Temuan
+| No | Temuan | Dampak | Prioritas | Perbaikan | Uji ulang |
+|---|---|---|---|---|---|
+| 1 | Daftar artikel fatal error, `Unknown column 'kategori'` | Daftar tidak bisa dibuka | Tinggi | `ALTER TABLE artikel` | PASS |
+| 2 | File latihan terbuka tanpa login | Data user bocor, orang luar bisa menambah data | Tinggi | Blokir di `.htaccess` | diisi |
+| 3 | User biasa bisa menghapus artikel | Data hilang | Tinggi | Hapus hanya admin | diisi |
+| 4 | Detail error dan path server tampil | Informasi internal bocor | Sedang | `display_errors` mati, pesan umum | diisi |
+| 5 | Tombol Tambah/Ubah/Hapus tampil untuk tamu | Membingungkan pengguna | Sedang | Sembunyikan sesuai hak akses | diisi |
+| 6 | Semua artikel dimuat sekaligus (495 kB) | Halaman berat | Sedang | Pagination | diisi |
+| 7 | Halaman login terbuka saat sudah login | Membingungkan pengguna | Rendah | Dialihkan ke dashboard | diisi |
+
+## Test case
+| ID | Skenario | Hasil yang diharapkan | Hasil aktual | Status |
+|---|---|---|---|---|
+| TC-01 | Login benar | Masuk ke dashboard |  |  |
+| TC-02 | Password salah | Ditolak dengan pesan umum |  |  |
+| TC-03 | Dashboard tanpa login | Dialihkan ke login |  |  |
+| TC-04 | Logout lalu tekan Back dan muat ulang | Halaman terlindungi meminta login |  |  |
+| TC-05 | Simpan form artikel kosong | Validasi tampil, data tidak disimpan |  |  |
+| TC-06 | Tambah artikel | Tampil di daftar |  |  |
+| TC-07 | Ubah artikel | Perubahan tersimpan |  |  |
+| TC-08 | Admin menghapus artikel uji | Konfirmasi tampil, data terhapus |  |  |
+| TC-09 | GET `api/artikel.php?id=` ID valid | 200, JSON |  |  |
+| TC-10 | GET `api/artikel.php?id=999999` | 404, pesan tanpa detail internal |  |  |
+| AJ-01 | Buka daftar artikel | Maksimal 10 data |  |  |
+| AJ-02 | Klik Berikutnya | Data berganti tanpa reload |  |  |
+| AJ-03 | Klik Sebelumnya | Kembali ke halaman sebelumnya |  |  |
+| AJ-04 | Cari kata yang ada | Hanya data cocok |  |  |
+| AJ-05 | Cari kata acak | Data tidak ditemukan |  |  |
+| AJ-06 | Cari saat di halaman terakhir | Mulai dari halaman 1 |  |  |
+| AJ-07 | Kosongkan pencarian | Semua data kembali |  |  |
+| AJ-08 | Blokir request `artikel-list.php` | Pesan gagal, halaman tidak rusak |  |  |
+| AJ-09 | `api/artikel-list.php?page=999` | Halaman terakhir ditampilkan |  |  |
+| AJ-10 | Cari `%` atau `_` | Dianggap karakter biasa |  |  |
+| AJ-11 | Judul berisi tag HTML | Tampil sebagai teks |  |  |
+
+## Performa
+| Indikator | Login (sebelum) | Login (sesudah) | Artikel (sebelum) | Artikel (sesudah) |
+|---|---|---|---|---|
+| Jumlah request | 3 | | 3 | |
+| Transferred | 36,7 kB | | 495 kB | |
+| Resources | 35,7 kB | | 494 kB | |
+| Resource terbesar | favicon.ico 31,2 kB | | dokumen index 460 kB | |
+| Request paling lambat | dokumen login 46 ms | | dokumen index 65 ms | |
+| Finish | 142 ms | | 606 ms | |
+| Skor Lighthouse | 100 | | 100 | |
+
+Kondisi: Incognito, login sebagai user biasa, Disable cache, tanpa throttling, Lighthouse Desktop. Finish berubah antar percobaan (artikel 393 sampai 606 ms).
+
+## Evaluasi usability
+| Responden | U-01 | U-02 | U-03 | U-04 | U-05 | Waktu (detik) | Komentar |
+|---|---|---|---|---|---|---|---|
+| R1 | | | | | | | |
+| R2 | | | | | | | |
+| R3 | | | | | | | |
+
+| Pernyataan (skala 1-5) | R1 | R2 | R3 | Rata-rata |
+|---|---|---|---|---|
+| Navigasi mudah dipahami | | | | |
+| Label menu dan tombol jelas | | | | |
+| Form mudah diisi dan memberi umpan balik | | | | |
+| Tugas selesai tanpa banyak bantuan | | | | |
+| Tampilan konsisten | | | | |
+| Nyaman digunakan | | | | |
+
+## Kesimpulan
+Diisi setelah uji ulang dan usability selesai.
+
+## Bukti (sebelum perbaikan)
+![01_bug_query_tidak_valid](screenshots/p13/01_bug_query_tidak_valid.png)
+
+![02_log_unknown_column](screenshots/p13/02_log_unknown_column.png)
+
+![03_perbaikan_alter_table](screenshots/p13/03_perbaikan_alter_table.png)
+
+![04_uji_ulang_pass](screenshots/p13/04_uji_ulang_pass.png)
+
+![05_data_dummy_500](screenshots/p13/05_data_dummy_500.png)
+
+![06_latihan_db_terbuka](screenshots/p13/06_latihan_db_terbuka.png)
+
+![07_tambah_user_tanpa_login](screenshots/p13/07_tambah_user_tanpa_login.png)
+
+![08_login_role_user](screenshots/p13/08_login_role_user.png)
+
+![09_user_biasa_bisa_hapus](screenshots/p13/09_user_biasa_bisa_hapus.png)
+
+![10_sebelum_network_login_ringkasan](screenshots/p13/10_sebelum_network_login_ringkasan.png)
+
+![11_sebelum_network_artikel_ringkasan](screenshots/p13/11_sebelum_network_artikel_ringkasan.png)
+
+![12_sebelum_network_login](screenshots/p13/12_sebelum_network_login.png)
+
+![13_sebelum_network_artikel](screenshots/p13/13_sebelum_network_artikel.png)
+
+![14_sebelum_lighthouse_artikel_skor](screenshots/p13/14_sebelum_lighthouse_artikel_skor.png)
+
+![15_sebelum_lighthouse_login_skor](screenshots/p13/15_sebelum_lighthouse_login_skor.png)
+
+![16_sebelum_lighthouse_login_insight](screenshots/p13/16_sebelum_lighthouse_login_insight.png)
+
+![17_sebelum_lighthouse_artikel_insight](screenshots/p13/17_sebelum_lighthouse_artikel_insight.png)

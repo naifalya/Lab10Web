@@ -67,3 +67,7 @@ input[type="password"], input[type="date"], input[type="number"], input[type="em
 #form-artikel button { margin-right: 6px; }
 #form-artikel button[type="button"], .artikel-item button { cursor: pointer; padding: 2px 10px; }
 #pesan-api:empty { display: none; }
+
+/* Praktikum 13: pagination */
+#pagination { align-items: center; border: 0; }
+.tombol:disabled { opacity: .45; cursor: default; }

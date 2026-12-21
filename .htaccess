@@ -6,6 +6,10 @@
     RewriteEngine On
     RewriteBase /lab10_php_oop/
 
+    # Praktikum 13: file latihan dan folder internal tidak boleh dibuka dari browser
+    RewriteRule ^(latihan_db|tambah_user|test_koneksi|config)\.php$ - [NC,F,L]
+    RewriteRule ^(sql|class|helpers|module|template)(/|$) - [NC,F,L]
+
     # File dan folder fisik (css, gambar, dll.) dilayani langsung
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

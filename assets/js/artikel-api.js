@@ -62,7 +62,12 @@ function buatItem(artikel) {
     hapus.className = 'tombol-hapus';
     hapus.addEventListener('click', () => hapusArtikel(artikel.id));
 
-    aksi.append(ubah, ' ', hapus);
+    if (container.dataset.ubah === '1') {
+        aksi.append(ubah, ' ');
+    }
+    if (container.dataset.hapus === '1') {
+        aksi.append(hapus);
+    }
     item.append(judul, meta, isi, aksi);
     return item;
 }

@@ -122,13 +122,18 @@ try {
                 kirimError(400, 'ID tidak valid.');
             }
             $row = $db->getArtikel($id);
-            if ($row === null) {
+            if ($row === null || (!Auth::check() && $row['status'] !== 'terbit')) {
                 kirimError(404, 'Artikel tidak ditemukan.');
             }
             kirimJson(200, ['success' => true, 'data' => formatArtikel($row)]);
         }
 
-        $data = array_map('formatArtikel', $db->getAllArtikel());
+        $rows = $db->getAllArtikel();
+        if (!Auth::check()) {
+            // Tamu hanya boleh melihat artikel yang sudah terbit.
+            $rows = array_values(array_filter($rows, fn($r) => $r['status'] === 'terbit'));
+        }
+        $data = array_map('formatArtikel', $rows);
         kirimJson(200, ['success' => true, 'count' => count($data), 'data' => $data]);
     }
 
@@ -165,6 +170,9 @@ try {
     }
 
     if ($method === 'DELETE') {
+        if (!Auth::isAdmin()) {
+            kirimError(403, 'Hanya admin yang dapat menghapus artikel.');
+        }
         if (!$db->deleteArtikel($id)) {
             kirimError(500, 'Gagal menghapus artikel.');
         }

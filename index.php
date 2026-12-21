@@ -1,5 +1,10 @@
 <?php
 
+// Praktikum 13: detail error hanya masuk log, tidak tampil ke pengguna.
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
+
 ob_start();
 session_start();
 
@@ -44,14 +49,16 @@ $routes = [
 
 $protectedRoutes = [
     'dashboard/index', 'profil/index',
-    'artikel/tambah', 'artikel/ubah', 'artikel/hapus',
-    'barang/tambah', 'barang/ubah', 'barang/hapus',
+    'artikel/tambah', 'artikel/ubah',
+    'barang/tambah', 'barang/ubah',
     'kategori/tambah', 'kategori/ubah',
 ];
 
 $adminRoutes = [
     'admin/kelola',
     'user/index', 'user/tambah', 'user/hapus',
+    // Praktikum 13: hapus data hanya untuk admin
+    'artikel/hapus', 'barang/hapus',
 ];
 
 $path     = $_SERVER['PATH_INFO'] ?? '/artikel/index';
@@ -70,6 +77,11 @@ if (count($segments) <= 2 && array_key_exists($routeKey, $routes)) {
     } elseif (in_array($routeKey, $protectedRoutes, true)) {
         Auth::requireLogin();
     }
+
+    // Yang sudah login tidak perlu membuka halaman login/registrasi lagi.
+    if (Auth::check() && in_array($routeKey, ['auth/login', 'auth/register'], true)) {
+        redirect('dashboard/index');
+    }
 } else {
     http_response_code(404);
     $current = '404';
@@ -79,7 +91,13 @@ if (count($segments) <= 2 && array_key_exists($routeKey, $routes)) {
 
 include __DIR__ . '/template/header.php';
 if ($content !== null) {
-    require $content;
+    try {
+        require $content;
+    } catch (Throwable $e) {
+        error_log($e->getMessage());
+        http_response_code(500);
+        echo '<div class="alert alert-gagal">Terjadi kesalahan pada server. Silakan coba lagi.</div>';
+    }
 } else {
     echo '<section><h2>404 - Modul atau halaman tidak ditemukan</h2>'
        . '<p>Route <code>' . e($routeKey) . '</code> tidak terdaftar.</p>'
