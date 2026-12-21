@@ -1,361 +1,164 @@
-# Praktikum 12: Integrasi API dan Web Dinamis
+# Praktikum 11: Autentikasi dan Manajemen Sesi PHP
 
 **Nama:** Naifah Alya Kamilah  
 **NIM:** 312510193  
 **Kelas:** I251B  
 **Mata Kuliah:** Pemrograman Web
 
-Praktikum 12 melanjutkan project yang sama (Praktikum 10 dan 11) tanpa membuat aplikasi baru. Ditambahkan **REST API** untuk resource artikel yang mengirim JSON, dan halaman yang mengambil serta mengirim data memakai **Fetch API (AJAX)** sehingga halaman tidak perlu dimuat ulang. Seluruh class, modul CRUD, template, routing, dan autentikasi lama dipertahankan.
+Praktikum 11 melanjutkan project Praktikum 10 (`lab10_php_oop`) tanpa membuat aplikasi baru. Fitur registrasi, login, logout, session, dan pembatasan akses berdasarkan login dan role ditambahkan ke struktur modular yang sudah ada.
 
-## Cara Menjalankan
-
-1. Letakkan folder di `C:\xampp\htdocs\lab10_php_oop`, lalu jalankan Apache dan MySQL di XAMPP.
-2. Di phpMyAdmin, jalankan `sql/setup.sql`, lalu `sql/praktikum11.sql`.
-3. Sesuaikan `config.php` bila perlu (bawaan: `localhost`, user `root`, password kosong).
-4. Buka `http://localhost/lab10_php_oop/`.
-
-## 1. Gambaran Alur
-
-```
-Browser: halaman /artikel/api-demo  (dirender router + template seperti biasa)
-   │  1. Halaman selesai dimuat -> JavaScript menjalankan loadArtikel()
-   │  2. fetch('GET /api/artikel.php')
-   ▼
-Apache -> api/artikel.php        (file mandiri: tidak lewat router dan template)
-   │  session_start -> cek method -> buka Database -> proses -> kirim JSON
-   ▼
-Response: status HTTP + JSON
-   │
-   ▼
-JavaScript: response.ok? -> response.json() -> buat elemen HTML dengan textContent
-```
-
-Dua jalur ini sengaja dipisah. Halaman demo tetap dirender oleh `index.php` (router, header, sidebar, footer). Endpoint API dibuat sebagai **file PHP mandiri** karena router membungkus semua keluaran dengan HTML template, sedangkan API harus mengirim JSON murni. Request ke `/api/artikel.php` tidak ikut diarahkan ke `index.php` karena aturan `.htaccess` hanya meneruskan request yang **bukan** file atau folder fisik (`RewriteCond %{REQUEST_FILENAME} !-f`).
-
-## 2. Konsep yang Dipakai
-
-| Istilah | Penjelasan | Pada project ini |
-|---|---|---|
-| API | Antarmuka komunikasi antarperangkat lunak | JavaScript (frontend) meminta data artikel ke PHP (backend) |
-| REST API | API berbasis resource dan method HTTP | Resource `artikel`, aksi ditentukan method HTTP |
-| Endpoint | Alamat resource yang menerima request | `/api/artikel.php` dan `/api/artikel.php?id=5` |
-| Request | Pesan dari client: method, URL, header, body | `fetch(url, { method, headers, body })` |
-| Response | Balasan server: status, header, body | Status HTTP + body JSON |
-| JSON | Format pertukaran data berbentuk teks | `json_encode()` di PHP, `response.json()` di JavaScript |
-| Fetch/AJAX | Request HTTP asynchronous dari JavaScript | `artikel-api.js` |
-
-## 3. File yang Ditambah atau Diubah
+## File yang Ditambah atau Diubah
 
 | File | Status | Keterangan |
 |---|---|---|
-| `api/artikel.php` | Baru | Endpoint REST: GET, POST, PUT, PATCH, DELETE |
-| `assets/js/artikel-api.js` | Baru | Fetch: daftar, tambah, ubah, hapus |
-| `module/artikel/api-demo.php` | Baru | Halaman pemanggil API dan form artikel |
-| `index.php` | Diubah | Route `artikel/api-demo` masuk whitelist |
-| `template/sidebar.php` | Diubah | Menu "Demo API" |
-| `class/Database.php` | Diubah | `getArtikel()` ikut mengambil `created_at`; method lain tidak berubah |
-| `assets/css/style.css` | Diubah | Gaya tampilan daftar artikel API |
+| `class/Auth.php` | Baru | `check()`, `user()`, `isAdmin()`, `requireLogin()`, `requireRole()` |
+| `class/Database.php` | Diubah | Ditambah `findUserByEmail()` dan `registerUser()`; method CRUD lama tetap |
+| `index.php` | Diubah | Memuat `Auth.php`, route baru, daftar `$protectedRoutes` dan `$adminRoutes` |
+| `module/auth/register.php` | Baru | Form registrasi, validasi, `password_hash()` |
+| `module/auth/login.php` | Baru | `password_verify()`, `session_regenerate_id(true)`, simpan data user ke session |
+| `module/auth/logout.php` | Baru | Menghapus session dan cookie session |
+| `module/dashboard/index.php` | Baru | Dashboard (wajib login) |
+| `module/profil/index.php` | Baru | Profil: nama, email, role dari session |
+| `module/admin/kelola.php` | Baru | Halaman khusus admin |
+| `template/sidebar.php` | Diubah | Menu berubah sesuai status login dan role |
+| `sql/praktikum11.sql` | Baru | Perubahan skema tabel `users` |
 
-`$conn` pada `Database` tetap `protected`. Endpoint tidak mengaksesnya langsung, tetapi memakai method publik yang sudah ada: `getAllArtikel()`, `getArtikel()`, `insertArtikel()`, `updateArtikel()`, `deleteArtikel()`, dan `insertId()`. Enkapsulasi class tetap terjaga.
+## Skema Tabel `users`
 
-## 4. Cara Kerja Endpoint `api/artikel.php`
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | INT, PRIMARY KEY, AUTO_INCREMENT | |
+| `nama` | VARCHAR(100) | |
+| `email` | VARCHAR(120), UNIQUE | |
+| `password_hash` | VARCHAR(255), NOT NULL, DEFAULT '' | Hasil `password_hash()`, bukan password asli |
+| `role` | VARCHAR(20), NOT NULL, DEFAULT 'user' | `user` atau `admin` |
 
-### 4.1 Persiapan
+Perubahan dijalankan dengan `sql/praktikum11.sql`.
 
-```php
-ini_set('display_errors', '0');          // notice PHP tidak boleh merusak JSON
-session_start();                         // sebelum output apa pun
-require_once __DIR__ . '/../class/Database.php';
-require_once __DIR__ . '/../class/Auth.php';
-require_once __DIR__ . '/../helpers/functions.php';
-header('Content-Type: application/json; charset=utf-8');
-header('X-Content-Type-Options: nosniff');
-```
+## Daftar Route
 
-`validasiArtikel()` dan daftar kategori/status/tag diambil dari `helpers/functions.php`, jadi aturan validasi API **sama persis** dengan form artikel Praktikum 10.
-
-### 4.2 Fungsi bantu
-
-| Fungsi | Tugas |
+| Route | Akses |
 |---|---|
-| `kirimJson($status, $isi)` | Mengirim status HTTP dan JSON, lalu `exit` |
-| `kirimError($status, $pesan, $errors)` | Respons gagal dengan `success: false` |
-| `formatArtikel($row)` | Mengubah baris database ke bentuk JSON. Kolom `tag` di database berupa teks `"PHP,OOP"`, di API menjadi array `["PHP","OOP"]` |
-| `ambilId()` | Membaca `?id=` dengan `filter_input(FILTER_VALIDATE_INT)`; hanya menerima bilangan bulat > 0 |
-| `bacaBodyJson()` | Membaca `php://input` dengan `json_decode`; body bukan JSON objek yang valid dijawab 400 |
-| `wajibLoginDanCsrf()` | 401 bila belum login, 403 bila token CSRF salah |
-| `susunInput($json, $dasar)` | Menggabungkan input JSON dengan nilai dasar; nilai yang bukan string dijadikan kosong agar ditolak validasi |
+| `/auth/register`, `/auth/login` | Publik |
+| `/artikel/index`, `/barang/index`, `/kategori/index` | Publik (hanya melihat data) |
+| `/auth/logout` | Pengguna login |
+| `/dashboard/index`, `/profil/index` | Wajib login |
+| `/artikel/tambah`, `/artikel/ubah`, `/artikel/hapus` | Wajib login |
+| `/barang/tambah`, `/barang/ubah`, `/barang/hapus` | Wajib login |
+| `/kategori/tambah`, `/kategori/ubah` | Wajib login |
+| `/admin/kelola` | Wajib login dan role `admin` |
+| `/user/index`, `/user/tambah`, `/user/hapus` | Wajib login dan role `admin` |
 
-### 4.3 Urutan pemeriksaan
+Route di luar daftar menghasilkan halaman 404. Pemeriksaan akses dilakukan di `index.php` (sisi server), bukan hanya dengan menyembunyikan menu.
 
-Setiap request melewati pemeriksaan berurutan. Request berhenti di pemeriksaan pertama yang gagal.
+## Akun Uji
 
-| Urutan | Pemeriksaan | Gagal -> status |
+| Email | Role | Password |
 |---|---|---|
-| 1 | Method termasuk GET, POST, PUT, PATCH, DELETE | 405 (+ header `Allow`) |
-| 2 | Koneksi database dan seluruh proses tanpa exception | 500 |
-| 3 | (method tulis) Sudah login | 401 |
-| 4 | (method tulis) Token CSRF cocok | 403 |
-| 5 | (PUT, PATCH, DELETE) `id` valid | 400 |
-| 6 | (PUT, PATCH, DELETE) Artikel dengan `id` tersebut ada | 404 |
-| 7 | (POST, PUT, PATCH) Body berupa JSON valid | 400 |
-| 8 | (POST, PUT, PATCH) Lolos `validasiArtikel()` | 400 + daftar `errors` |
-| 9 | Query berhasil dijalankan | 500 bila gagal; 200 atau 201 bila berhasil |
+| `admin@example.com` | admin | diberikan terpisah, tidak ditulis di repository |
+| `user@example.com` | user | diberikan terpisah, tidak ditulis di repository |
 
-Urutan ini sengaja dibuat: login diperiksa sebelum validasi agar pengguna yang belum login tidak mendapat informasi tentang struktur data.
+Role `admin` diatur lewat phpMyAdmin:
 
-### 4.4 Perilaku tiap method
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'admin@example.com';
+```
 
-- **GET**: tanpa `id` mengembalikan seluruh artikel beserta `count`. Dengan `?id=N` mengembalikan satu artikel, atau 404 bila tidak ada. Tabel kosong menghasilkan `"data": []`, bukan error.
-- **POST**: membuat artikel. `kategori`, `status`, dan `tag` opsional (bawaan: `Berita`, `draft`, tanpa tag). Berhasil -> 201 dan `id` artikel baru dari `insertId()`.
-- **PUT**: mengganti **seluruh** resource. `judul` dan `isi` wajib; field lain yang tidak dikirim kembali ke nilai bawaan.
-- **PATCH**: mengubah **sebagian**. Data lama dimuat dulu sebagai nilai dasar, lalu ditimpa field yang dikirim. Mengirim `{"judul":"Baru"}` tidak mengubah isi, kategori, status, maupun tag.
-- **DELETE**: menghapus artikel; hanya butuh `?id=N` tanpa body.
+Form registrasi publik selalu membuat akun dengan role `user`. Pilihan role tidak disediakan di form.
 
-`id` dikirim lewat query string (`?id=5`) sesuai petunjuk modul, sehingga satu file endpoint melayani semua method.
+## Langkah Menjalankan
 
-## 5. Dokumentasi Endpoint
+1. Nyalakan Apache dan MySQL di XAMPP; letakkan project di `htdocs/lab10_php_oop`.
+2. Jalankan `sql/setup.sql` lalu `sql/praktikum11.sql` di phpMyAdmin (database `latihan_oop`).
+3. Pastikan `mod_rewrite` aktif dan `RewriteBase` di `.htaccess` sesuai nama folder.
+4. Buka `http://localhost/lab10_php_oop/auth/register`, daftarkan akun, lalu login.
 
-Base URL: `http://localhost/lab10_php_oop/api/artikel.php`
+## Pengujian
 
-| Method | URL | Akses | Sukses |
-|---|---|---|---|
-| GET | `/api/artikel.php` | Publik | 200 |
-| GET | `/api/artikel.php?id=5` | Publik | 200 |
-| POST | `/api/artikel.php` | Login + CSRF | 201 |
-| PUT | `/api/artikel.php?id=5` | Login + CSRF | 200 |
-| PATCH | `/api/artikel.php?id=5` | Login + CSRF | 200 |
-| DELETE | `/api/artikel.php?id=5` | Login + CSRF | 200 |
-
-### Header request
-
-| Header | Dipakai pada | Keterangan |
+| No | Skenario | Hasil |
 |---|---|---|
-| `Content-Type: application/json` | POST, PUT, PATCH | Body berupa JSON |
-| `X-CSRF-Token: <token>` | POST, PUT, PATCH, DELETE | Token session; dibaca dari atribut `data-csrf` halaman demo |
-| Cookie session | POST, PUT, PATCH, DELETE | Dikirim otomatis oleh browser setelah login |
+| 1 | Buka `/auth/register` | Form registrasi tampil |
+| 2 | Registrasi dengan konfirmasi password berbeda | Ditolak: "Konfirmasi password tidak sama." |
+| 3 | Registrasi valid | Data tersimpan, `password_hash` berformat `$2y$10$...` |
+| 4 | Login dengan password salah | Ditolak dengan pesan umum |
+| 5 | Login benar | Session dibuat, dashboard terbuka |
+| 6 | Logout | Session dan cookie dihapus, kembali ke login |
+| 7 | Akses `/dashboard/index` tanpa login | Dialihkan ke login: "Silakan login terlebih dahulu." |
+| 8 | Akses `/foo/bar` | 404 |
+| 9 | User biasa membuka `/user/index` | 403 |
+| 10 | Admin membuka `/admin/kelola` dan `/user/index` | Halaman terbuka |
+| 11 | CRUD kategori setelah login | Tambah dan ubah tetap berjalan |
 
-### Field body
+Screenshot disimpan di folder `screenshots/` (nomor 22 sampai 30): struktur direktori, registrasi, hash password, login, dashboard, logout, akses tanpa login, 403 untuk user, dan halaman admin.
 
-| Field | Wajib | Aturan |
-|---|---|---|
-| `judul` | Ya (POST, PUT) | Teks, 1 sampai 200 karakter |
-| `isi` | Ya (POST, PUT) | Teks tidak kosong |
-| `kategori` | Tidak | `Berita`, `Tutorial`, atau `Opini` |
-| `status` | Tidak | `draft` atau `terbit` |
-| `tag` | Tidak | Array berisi `PHP`, `OOP`, `MySQL`, `Web` |
+## Kendala dan Solusi
 
-### Contoh request dan response
+1. **Kolom `password_hash` NOT NULL bentrok dengan modul User Praktikum 10.** Modul `user/tambah` dari Praktikum 10 menambah user hanya dengan nama dan email, sehingga akan gagal jika kolom `password_hash` wajib diisi tanpa nilai bawaan. Solusi: kolom dibuat `NOT NULL DEFAULT ''`. Hash kosong tidak pernah lolos `password_verify()`, sehingga akun lama tidak bisa login dan tetap aman. Modul `user/*` juga dibatasi untuk admin karena dapat menghapus akun.
+2. **URL pada modul memakai path tetap `/Lab10Web/`, sedangkan project memakai folder `lab10_php_oop`.** Mengikuti contoh modul apa adanya akan membuat redirect salah alamat. Solusi: memakai helper `url()` dan `redirect()` yang sudah ada dari Praktikum 9 dan 10, sehingga URL mengikuti folder project secara otomatis.
+3. **Redirect `header("Location: ...")` dipanggil setelah `template/header.php` sudah menghasilkan HTML**, yang dapat memicu error *headers already sent*. Solusi: `index.php` memakai `ob_start()` sehingga output ditahan, dan pengecekan akses dilakukan di router sebelum template dimuat.
 
-**GET daftar -> 200**
+## Screenshot
 
-```json
-{
-  "success": true,
-  "count": 1,
-  "data": [
-    { "id": 1, "judul": "Belajar API", "kategori": "Tutorial", "status": "terbit",
-      "tag": ["PHP", "Web"], "isi": "REST API memakai HTTP dan JSON.",
-      "created_at": "2026-12-14 06:19:51" }
-  ]
-}
-```
+**Struktur direktori**
 
-**POST -> 201** (request: `{"judul":"Belajar API","isi":"REST API memakai HTTP dan JSON.","kategori":"Tutorial","tag":["PHP","Web"]}`)
+![Struktur direktori](screenshots/screenshots/22_p11_struktur_direktori.png)
 
-```json
-{ "success": true, "message": "Artikel berhasil ditambahkan.", "id": 1 }
-```
+**Struktur tabel users**
 
-**POST tidak valid -> 400** (request: `{"judul":"","isi":""}`)
+![Struktur tabel users](screenshots/screenshots/22b_p11_struktur_tabel_users.png)
 
-```json
-{ "success": false, "message": "Data tidak valid.",
-  "errors": { "judul": "Judul wajib diisi (maksimal 200 karakter).",
-              "isi": "Isi artikel wajib diisi." } }
-```
+**Registrasi berhasil**
 
-**PATCH -> 200** (request: `{"judul":"Judul Baru","status":"terbit"}`)
+![Registrasi berhasil](screenshots/screenshots/23_p11_registrasi_berhasil.png)
 
-```json
-{ "success": true, "message": "Artikel berhasil diperbarui." }
-```
+**Registrasi gagal konfirmasi**
 
-**DELETE -> 200**
+![Registrasi gagal konfirmasi](screenshots/screenshots/23a_p11_registrasi_gagal_konfirmasi.png)
 
-```json
-{ "success": true, "message": "Artikel berhasil dihapus." }
-```
+**Hash password database**
 
-**Respons gagal lain** (semua berupa JSON, tidak pernah redirect HTML):
+![Hash password database](screenshots/screenshots/24_p11_hash_password_database.png)
 
-| Status | Contoh `message` |
-|---|---|
-| 401 | `Silakan login terlebih dahulu.` |
-| 403 | `Token CSRF tidak valid. Muat ulang halaman lalu coba lagi.` |
-| 404 | `Artikel tidak ditemukan.` |
-| 405 | `Method tidak diizinkan.` |
-| 500 | `Terjadi kesalahan pada server.` |
+**Login gagal**
 
-## 6. Cara Kerja Frontend (`assets/js/artikel-api.js`)
+![Login gagal](screenshots/screenshots/25_p11_login_gagal.png)
 
-### 6.1 Konfigurasi dari PHP, bukan ditulis tetap
+**Dashboard**
 
-Halaman demo menaruh URL endpoint dan token CSRF pada elemen daftar:
+![Dashboard](screenshots/screenshots/26_p11_dashboard.png)
 
-```html
-<div id="daftar-artikel" data-api="<?= e(url('api/artikel.php')) ?>"
-     data-csrf="<?= e(csrf_token()) ?>">
-```
+**Logout**
 
-JavaScript membacanya lewat `container.dataset.api` dan `container.dataset.csrf`. Dengan begitu tidak ada path folder (`/lab10_php_oop/`) yang ditulis tetap di file JS, dan token tidak perlu disimpan di tempat lain.
+![Logout](screenshots/screenshots/27_p11_logout.png)
 
-### 6.2 Pembungkus Fetch `panggilApi()`
+**Akses tanpa login**
 
-```js
-async function panggilApi(url, opsi = {}) {
-    const response = await fetch(url, opsi);
-    let body = null;
-    try { body = await response.json(); }
-    catch (e) { throw new Error('Respons server bukan JSON (HTTP ' + response.status + ')'); }
-    if (!response.ok || !body.success) {
-        const detail = body.errors ? ' ' + Object.values(body.errors).join(' ') : '';
-        throw new Error((body.message || 'HTTP ' + response.status) + detail);
-    }
-    return body;
-}
-```
+![Akses tanpa login](screenshots/screenshots/28_p11_akses_tanpa_login.png)
 
-Fungsi ini memusatkan tiga hal: memeriksa `response.ok` (Fetch tidak melempar error untuk status 4xx/5xx), membaca JSON dengan aman, dan mengubah respons gagal menjadi `Error` berisi pesan dari server. Semua operasi memakainya, jadi penanganan error seragam.
+**Role user 403**
 
-### 6.3 State tampilan daftar (`loadArtikel()`)
+![Role user 403](screenshots/screenshots/29_p11_role_user_403.png)
 
-| State | Kapan | Tampilan |
-|---|---|---|
-| Loading | Request sedang berjalan | "Memuat data..." |
-| Empty | `data` berupa array kosong | "Belum ada artikel." |
-| Error | Jaringan putus, server mati, atau status error | "Gagal memuat data: ..." (detail juga di Console) |
-| Sukses | Ada data | Satu `<article>` per artikel |
+**Role admin kelola**
 
-### 6.4 Form: satu form untuk tambah dan ubah
+![Role admin kelola](screenshots/screenshots/30_p11_role_admin_kelola.png)
 
-- Mode **tambah**: submit mengirim `POST` berisi `judul`, `kategori`, `status`, `isi`.
-- Mode **ubah**: tombol "Ubah" pada artikel mengisi form dan menyimpan `id`; submit mengirim `PATCH ?id=N`. PATCH dipilih (bukan PUT) karena form tidak memuat `tag`, sehingga tag artikel tetap utuh.
-- Setelah berhasil: pesan sukses tampil, form dikosongkan, lalu `loadArtikel()` dipanggil lagi. Seluruhnya tanpa reload halaman.
-- Setelah gagal: pesan error dari server tampil di bawah form (contoh: "Silakan login terlebih dahulu." atau pesan validasi per field).
-- Tombol "Hapus" meminta konfirmasi, lalu mengirim `DELETE ?id=N`.
+**Role admin data user**
 
-### 6.5 Menampilkan data dengan aman
+![Role admin data user](screenshots/screenshots/30b_p11_role_admin_data_user.png)
 
-Elemen dibuat dengan `document.createElement()` dan diisi **`textContent`**, bukan `innerHTML`. Judul seperti `<b>tes</b>` atau isi berisi `<script>` tampil sebagai teks biasa dan tidak dieksekusi (mencegah XSS).
+**Route 404**
 
-## 7. Keamanan API
+![Route 404](screenshots/screenshots/31_p11_route_404.png)
 
-| Ancaman | Perlindungan |
-|---|---|
-| Input tidak valid atau dimanipulasi | Validasi di server dengan `validasiArtikel()`; validasi di browser hanya membantu pengguna |
-| SQL injection | Semua query memakai prepared statement lewat class `Database` |
-| Akses tulis tanpa izin | Method tulis wajib login; hasilnya 401 JSON, bukan redirect |
-| CSRF (cookie session dikirim otomatis oleh browser) | Token CSRF pada header `X-CSRF-Token`, dibandingkan dengan `hash_equals()` |
-| Kebocoran detail error | Exception hanya ke `error_log`; client menerima pesan umum; `display_errors` dimatikan |
-| XSS | `textContent` di frontend; `htmlspecialchars` pada halaman PHP |
-| Kebocoran data sensitif | `password_hash` dan data user tidak pernah ada di respons |
-| Salah tafsir tipe konten | `Content-Type: application/json; charset=utf-8` dan `X-Content-Type-Options: nosniff` |
-| Penyadapan | Gunakan HTTPS pada server publik |
+**Crud kategori tambah**
 
-## 8. Pengujian
+![Crud kategori tambah](screenshots/screenshots/32_p11_crud_kategori_tambah.png)
 
-### 8.1 Hasil skenario
+**Crud kategori daftar**
 
-| No | Skenario | Hasil yang diharapkan | Status |
-|---|---|---|---|
-| 1 | GET `/api/artikel.php` | 200 dan JSON daftar artikel | Lulus |
-| 2 | GET saat tabel kosong | `"data": []`; halaman menampilkan "Belum ada artikel." | Lulus |
-| 3 | POST tanpa judul/isi | 400 dan pesan validasi per field | Lulus |
-| 4 | POST tanpa login | 401 dan JSON | Lulus |
-| 5 | POST valid setelah login | 201 dan data tersimpan di database | Lulus |
-| 6 | Method tidak didukung (OPTIONS) | 405 | Lulus |
-| 7 | Database tidak tersedia | 500 dengan pesan umum | Lulus |
-| 8 | Fetch gagal (server/jaringan mati) | Pesan error tampil di halaman | Lulus |
-| 9 | Data berisi `<b>` atau `<script>` | Tampil sebagai teks | Lulus |
-| 10 | POST login tanpa token CSRF | 403 | Lulus |
-| 11 | PATCH, PUT, DELETE; `id` tidak ada | 200, atau 404 bila `id` tidak ada | Lulus |
-| 12 | `?id=abc` | 400 | Lulus |
-| 13 | CRUD dan autentikasi Praktikum 10-11 | Tetap berjalan | Lulus |
+![Crud kategori daftar](screenshots/screenshots/33_p11_crud_kategori_daftar.png)
 
-### 8.2 Cara menguji
+**Crud kategori ubah**
 
-**DevTools -> Network.** Muat halaman demo, buka tab Network, filter Fetch/XHR. Klik request `artikel.php` untuk melihat URL, method, status, *Payload* (body JSON yang dikirim), dan *Response*. Kolom *Headers* menunjukkan `Content-Type` dan `X-CSRF-Token`.
-
-**DevTools -> Console** (saat sudah login di halaman demo). Token CSRF diambil dari halaman:
-
-```js
-const API = document.getElementById('daftar-artikel').dataset.api;
-const TOKEN = document.getElementById('daftar-artikel').dataset.csrf;
-
-// 405: method tidak didukung
-fetch(API, { method: 'OPTIONS' }).then(r => console.log(r.status));
-
-// 403: login benar, tetapi tanpa token CSRF
-fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ judul: 'a', isi: 'b' }) }).then(r => console.log(r.status));
-
-// 400: dengan token, tetapi data kosong
-fetch(API, { method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': TOKEN },
-  body: JSON.stringify({ judul: '', isi: '' }) }).then(r => r.json()).then(console.log);
-
-// 404: id tidak ada
-fetch(API + '?id=99999').then(r => console.log(r.status));
-```
-
-**Skenario 4 (tanpa login):** logout, buka halaman demo, lalu coba simpan artikel; halaman menampilkan "Gagal: Silakan login terlebih dahulu." dan Network menunjukkan status 401.
-
-**Skenario 7 dan 8:** matikan MySQL (skenario 7) atau Apache (skenario 8), lalu muat ulang halaman demo atau buka `/api/artikel.php`.
-
-**phpMyAdmin:** buka tabel `artikel` untuk membuktikan data benar-benar tersimpan, berubah, atau terhapus.
-
-## 9. Hasil Praktikum
-
-| Bukti | Screenshot |
-|---|---|
-| Struktur direktori | ![Struktur](screenshots/p12/35_p12_struktur_direktori.png) |
-| JSON endpoint di browser | ![JSON](screenshots/p12/36_p12_json_get.png) |
-| Halaman demo memuat data lewat Fetch | ![Demo](screenshots/p12/37_p12_demo_get.png) |
-| Network tab: GET 200 | ![Network GET](screenshots/p12/38_p12_network_get.png) |
-| POST berhasil (201) di Network tab | ![POST](screenshots/p12/39_p12_post_201.png) |
-| Data tersimpan di phpMyAdmin | ![Database](screenshots/p12/40_p12_db_tersimpan.png) |
-| POST tidak valid (400) | ![400](screenshots/p12/41_p12_post_400.png) |
-| POST tanpa login (401) | ![401](screenshots/p12/42_p12_post_401.png) |
-| Data berisi HTML tampil sebagai teks | ![XSS](screenshots/p12/43_p12_html_sebagai_teks.png) |
-| PATCH dan DELETE (pengayaan) | ![PATCH DELETE](screenshots/p12/44_p12_patch_delete.png) |
-
-## 10. Kendala dan Solusi
-
-| Kendala | Penyebab | Solusi |
-|---|---|---|
-| `$db->conn` tidak dapat diakses dari endpoint | `$conn` pada `Database` bersifat `protected`, sedangkan contoh modul memakai `$db->conn` | Memakai method publik yang sudah ada (`getAllArtikel()`, `insertArtikel()`, `insertId()`, dan seterusnya); enkapsulasi tetap terjaga |
-| `INSERT` contoh modul gagal | Tabel `artikel` punya kolom `kategori`, `status`, `tag` selain `judul` dan `isi` | Field tambahan diterima secara opsional dengan nilai bawaan dan divalidasi dengan `validasiArtikel()` |
-| Path `/Lab10Web/` pada contoh modul salah | Folder project bernama `lab10_php_oop` | URL dibuat `url('api/artikel.php')` di PHP lalu diteruskan ke JS lewat `data-api` |
-| API malah mengirim redirect HTML | `Auth::requireLogin()` melakukan redirect, padahal API harus mengirim JSON | Endpoint memeriksa `Auth::check()` sendiri dan mengirim 401 JSON |
-| Endpoint berbasis cookie session rentan CSRF | Browser otomatis mengirim cookie session | Token CSRF dikirim lewat header `X-CSRF-Token` dan diperiksa di server |
-| JSON rusak oleh teks error PHP | Notice atau warning PHP tercetak ke body | `display_errors` dimatikan di endpoint; error ditulis ke log |
-
-## 11. Jawaban Pertanyaan Pemahaman
-
-Jawaban lengkap tersedia pada file `Jawaban_Praktikum_12_Integrasi_API_dan_Web_Dinamis.pdf`. Ringkasannya:
-
-1. **API** adalah antarmuka komunikasi antarperangkat lunak. **REST API** adalah API berbasis resource dan method HTTP.
-2. **Endpoint** adalah alamat resource yang menerima request, misalnya `GET /api/artikel.php`.
-3. **GET** membaca, **POST** membuat, **PUT** mengganti seluruh resource, **PATCH** mengubah sebagian, **DELETE** menghapus.
-4. JSON ringkas, mudah dibaca, dan didukung langsung oleh JavaScript dan PHP.
-5. Body JSON membawa data terstruktur dan dibaca lewat `php://input`; form-urlencoded berupa pasangan `key=value` datar dan dibaca lewat `$_POST`.
-6. Fetch tidak melempar error untuk status 4xx/5xx; tanpa memeriksa `response.ok`, respons error diproses seolah berhasil.
-7. `JSON.stringify()` mengubah objek JavaScript menjadi teks JSON; `response.json()` mengubah body respons menjadi objek.
-8. Request dapat dibuat tanpa halaman web (Postman, curl, Console), sehingga validasi JavaScript mudah dilewati.
-9. Browser otomatis mengirim cookie session, sehingga situs lain dapat memicu aksi tulis atas nama pengguna yang login; token CSRF mencegahnya.
-10. **401** belum login, **403** tidak berhak, **404** resource tidak ada, **500** kesalahan server.
-
-## Kesimpulan
-
-Praktikum 12 mengubah aplikasi modular menjadi aplikasi dinamis: data artikel kini dapat dibaca dan diubah lewat REST API berformat JSON, dan halaman memperbaruinya dengan Fetch tanpa reload. Endpoint memakai kembali class `Database`, validasi, session, dan token CSRF dari praktikum sebelumnya, sehingga tidak ada logika yang ditulis ganda. Status HTTP yang tepat, pesan error yang aman, serta pemisahan antara jalur halaman (router) dan jalur API membuat setiap lapisan memiliki tanggung jawab yang jelas.
+![Crud kategori ubah](screenshots/screenshots/34_p11_crud_kategori_ubah.png)
